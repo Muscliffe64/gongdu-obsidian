@@ -3,7 +3,7 @@
 // 依据 Qiaomu Reader 4.9.x 的源码（github.com/joeseesun/qiaomu-reader，src/main.js）：
 // - 插件数据 <插件目录>/data.json：{ settings: { readingLog: { "YYYY-MM-DD": 秒 }, dataFolder, booksFolder, bookNoteLinks }, lastBookPath }
 // - 进度 <数据文件夹>/reading-progress.json：{ 书的路径: { pct, percent(0–100), lastRead(毫秒) } }
-// - 高亮 <数据文件夹>/reading-highlights.json：{ 书的路径: [ { id, text, created(毫秒), color, ... } ] }
+// - 高亮 <数据文件夹>/reading-highlights.json：{ 书的路径: [ { id, text, created(毫秒), color, cfi, comment（批注，没写就没有这一项）, ... } ] }
 // - 数据文件夹 = settings.dataFolder，空着就用 settings.booksFolder，再空就是库的根目录。
 // - 封面缓存 <插件目录>/thumbnails-v3/<sha256(JSON.stringify([路径, mtime, size]))>.jpg
 
@@ -54,15 +54,23 @@ function percentOf(progress, path) {
   return Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v * 10) / 10)) : null;
 }
 
-/** 某本书在某天划的高亮，按时间先后，重复的只留一条。 */
+/**
+ * 某本书在某天划的高亮，按时间先后，重复的只留一条。
+ * comment：在阅读器里给这句写的批注（Qiaomu Reader 存在高亮的 comment 里），没写就是空字符串。
+ * 同一句划了两次，留下的那条没有批注而另一条有，就用有的那条的批注。
+ */
 function highlightsOn(highlights, path, day) {
-  const seen = new Set();
+  const seen = new Map();
   const out = [];
   for (const hl of (highlights && highlights[path]) || []) {
     const text = String((hl && hl.text) || '').replace(/\s+/g, ' ').trim();
-    if (!text || !Number.isFinite(hl.created) || dayOf(hl.created) !== day || seen.has(text)) continue;
-    seen.add(text);
-    out.push({ id: hl.id || null, text, created: hl.created, cfi: typeof hl.cfi === 'string' ? hl.cfi : '' });
+    if (!text || !Number.isFinite(hl.created) || dayOf(hl.created) !== day) continue;
+    const comment = typeof hl.comment === 'string' ? hl.comment.trim() : '';
+    const kept = seen.get(text);
+    if (kept) { if (!kept.comment && comment) kept.comment = comment; continue; }
+    const item = { id: hl.id || null, text, created: hl.created, cfi: typeof hl.cfi === 'string' ? hl.cfi : '', comment };
+    seen.set(text, item);
+    out.push(item);
   }
   return out.sort((a, b) => a.created - b.created);
 }

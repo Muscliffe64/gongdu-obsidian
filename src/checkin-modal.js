@@ -1,5 +1,6 @@
 'use strict';
-// 读书打卡窗口：最上面一块是书、今天读了几分钟、读到哪里；下面是摘句（每句的想法、出处点了才展开）；
+// 读书打卡窗口：最上面一块是书、今天读了几分钟、读到哪里；下面是摘句（每句的想法、出处点了才展开；
+// 高亮在阅读器里写了批注的，批注先填在想法里）；摘句上面有「全选」「全不选」；
 // 自己写一句、换封面都收起来，要用再点开。今天打过卡就先收成一行。
 // 窗口开着的时候自动计时停下（写想法、粘贴不算读书时间）。
 const { Modal, TFile, Platform, MarkdownRenderer, Component } = require('obsidian');
@@ -222,30 +223,53 @@ class CheckinModal extends Modal {
     fillMinutes();
 
     // 2. 摘句：读书时摘的 + 今天的高亮。都没有就不出这一块。
-    const items = L.excerptItems({ clips: this.clips, highlights: this.highlights });
+    const items = L.excerptItems({ clips: this.clips, highlights: this.highlights, site: s.excerpts });
     const exSec = form.createDiv({ cls: 'gongdu-section' });
     const exHead = exSec.createDiv({ cls: 'gongdu-section-head' });
-    exHead.createSpan({ cls: 'gongdu-label', text: '摘句' });
+    const exTools = exHead.createDiv({ cls: 'gongdu-head-tools' });
+    exTools.createSpan({ cls: 'gongdu-label', text: '摘句' });
+    // 全选、全不选：高亮多的时候（有的只是画给自己看的），先全不选再勾想交的几句
+    const allBtn = exTools.createEl('button', { cls: 'gongdu-link gongdu-hidden', text: '全选' });
+    const noneBtn = exTools.createEl('button', { cls: 'gongdu-link gongdu-hidden', text: '全不选' });
     const countEl = exHead.createSpan({ cls: 'gongdu-count' });
+    const filled = items.filter(it => it.thought).length;
+    if (filled) exSec.createDiv({ cls: 'gongdu-note gongdu-filled-note', text: `有 ${filled} 句带着你在阅读器里写的批注，已经填在想法里，会和句子一起交到网站，同学看得到。可以改；不想交批注，把想法清空就行。` });
     const exBox = exSec.createDiv({ cls: 'gongdu-excerpts' });
     if (!items.length) exBox.addClass('gongdu-hidden');
     const picked = [];
     const clipped = [];
 
-    // 一句下面的小字：出处、想法、不要这句。想法框和出处的格子点了才出来。
-    const extras = (row, place, { drop } = {}) => {
+    // 一句下面的小字：出处、想法、不要这句。想法框和出处的格子点了才出来；有先填好的想法（阅读器里的批注）就直接开着。
+    // offer：网站上这句已经有别的想法时，不动它，给一个“换成阅读器里的批注”的入口。
+    // render(on)：这句没勾上（on = false）时小字和格子都收起来；再勾上，开过的格子原样回来（里面写的还在，会一起交，所以要看得见）。
+    const extras = (row, place, { drop, thought: prefill = '', offer = '' } = {}) => {
       const line = row.createDiv({ cls: 'gongdu-extras' });
       const placeText = line.createSpan({ cls: 'gongdu-place-text' });
       const where = placeInputs(row, place);
-      where.row.addClass('gongdu-hidden');
       const label = L.placeLabel(place);
       placeText.setText(label);
-      opener(line, label ? '改出处' : '加出处', () => { placeText.addClass('gongdu-hidden'); where.row.removeClass('gongdu-hidden'); });
-      const thought = row.createEl('textarea', { cls: 'gongdu-thought gongdu-hidden', attr: { rows: '2', placeholder: '想法（可以不写）', maxlength: '500' } });
-      opener(line, '写想法', () => { thought.removeClass('gongdu-hidden'); thought.focus(); });
+      const whereBtn = line.createEl('button', { cls: 'gongdu-link', text: label ? '改出处' : '加出处' });
+      const thought = row.createEl('textarea', { cls: 'gongdu-thought', attr: { rows: '2', placeholder: '想法（可以不写）', maxlength: String(L.THOUGHT_MAX), 'aria-label': '想法' } });
+      thought.value = prefill;
+      const thoughtBtn = line.createEl('button', { cls: 'gongdu-link', text: '写想法' });
+      const offerBtn = offer ? line.createEl('button', { cls: 'gongdu-link', text: '换成阅读器里的批注', attr: { title: '网站上这句已经有想法了，这次不会动它。点这里把想法换成你在阅读器里写的批注。' } }) : null;
       let dropBtn = null;
       if (drop) { dropBtn = line.createEl('button', { cls: 'gongdu-link gongdu-quiet', text: '不要这句' }); }
-      return { line, thought, where, dropBtn };
+      const open = { where: false, thought: !!prefill, offer: !!offer };
+      const render = (on = true) => {
+        line.toggleClass('gongdu-hidden', !on);
+        placeText.toggleClass('gongdu-hidden', open.where);
+        whereBtn.toggleClass('gongdu-hidden', open.where);
+        where.row.toggleClass('gongdu-hidden', !on || !open.where);
+        thoughtBtn.toggleClass('gongdu-hidden', open.thought);
+        thought.toggleClass('gongdu-hidden', !on || !open.thought);
+        if (offerBtn) offerBtn.toggleClass('gongdu-hidden', !open.offer);
+      };
+      whereBtn.addEventListener('click', () => { open.where = true; render(); });
+      thoughtBtn.addEventListener('click', () => { open.thought = true; render(); thought.focus(); });
+      if (offerBtn) offerBtn.addEventListener('click', () => { thought.value = offer; open.thought = true; open.offer = false; render(); thought.focus(); });
+      render();
+      return { line, thought, where, dropBtn, render };
     };
 
     const listRow = (text, checked, place, opts) => {
@@ -256,10 +280,10 @@ class CheckinModal extends Modal {
       const span = label.createSpan({ cls: 'gongdu-hl-text' });
       this.showText(span, text);
       const x = extras(row, place, opts);
-      const show = () => { row.toggleClass('gongdu-off', !box.checked); x.line.toggleClass('gongdu-hidden', !box.checked); if (!box.checked) { x.thought.addClass('gongdu-hidden'); x.where.row.addClass('gongdu-hidden'); } };
+      const show = () => { row.toggleClass('gongdu-off', !box.checked); x.render(box.checked); };
       show();
       box.addEventListener('change', () => { show(); countNote(); });
-      return { row, box, ...x };
+      return { row, box, show, ...x };
     };
     // 读书时摘的、今天的高亮，都默认勾上（读书时画了高亮就等于摘下来了），不想交的取消勾选
     const kinds = new Set(items.map(it => it.kind));
@@ -270,7 +294,7 @@ class CheckinModal extends Modal {
         lastKind = it.kind;
       }
       const isClip = it.kind === 'clip';
-      const { row, box, thought, where, dropBtn } = listRow(it.text, it.checked, isClip ? it.clip : it.hl, { drop: isClip });
+      const { row, box, show, thought, where, dropBtn } = listRow(it.text, it.checked, isClip ? it.clip : it.hl, { drop: isClip, thought: it.thought, offer: it.offer });
       if (isClip) {
         const c = it.clip;
         dropBtn.addEventListener('click', async () => {
@@ -280,9 +304,15 @@ class CheckinModal extends Modal {
           Clips.dropFrom(clipped, x => x.c === c);
           countNote();
         });
-        clipped.push({ c, box, thought, where });
-      } else picked.push({ hl: it.hl, box, thought, where });
+        clipped.push({ c, box, show, thought, where });
+      } else picked.push({ hl: it.hl, box, show, thought, where });
     }
+    const setAll = on => {
+      for (const x of [...clipped, ...picked]) { x.box.checked = on; x.show(); }
+      countNote();
+    };
+    allBtn.addEventListener('click', () => setAll(true));
+    noneBtn.addEventListener('click', () => setAll(false));
     const overNote = exSec.createDiv({ cls: 'gongdu-note gongdu-warn-text gongdu-hidden' });
     const exErr = fieldError(exSec);
 
@@ -316,6 +346,12 @@ class CheckinModal extends Modal {
     function countNote() {
       const c = L.sendCount({ own: ownText.value.trim() ? 1 : 0, clips: clipped.filter(x => x.box.checked).length, highlights: picked.filter(x => x.box.checked).length });
       countEl.setText(c.total ? `带上 ${c.sending} 句` : '');
+      const rows = [...clipped, ...picked];
+      const bulk = L.bulkButtons({ total: rows.length, checked: rows.filter(x => x.box.checked).length });
+      allBtn.toggleClass('gongdu-hidden', !bulk.show);
+      noneBtn.toggleClass('gongdu-hidden', !bulk.show);
+      allBtn.disabled = !bulk.all;
+      noneBtn.disabled = !bulk.none;
       overNote.toggleClass('gongdu-hidden', c.over <= 0);
       overNote.setText(`一共 ${c.total} 句，网站一次最多收 ${Clips.MAX_SEND} 句：这次先交前 ${Clips.MAX_SEND} 句（自己写的排最前），读书时摘的其余 ${c.over} 句留着下次交。`);
       if (c.total) clearError(null, exErr);

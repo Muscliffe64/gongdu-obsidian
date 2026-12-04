@@ -36,8 +36,9 @@ const main = 'Books/娱乐至死 (尼尔·波兹曼) (Z-Library).epub';
 fs.writeFileSync(path.join(V, '.obsidian/plugins/qiaomu-reader/data.json'), JSON.stringify({ settings: { readingLog: { [day]: 1830 }, lifetimeSeconds: 1830 } }));
 fs.writeFileSync(path.join(V, 'reading-progress.json'), JSON.stringify({ [main]: { pct: 0.42, percent: 42, lastRead: now - 60000 } }, null, 2));
 fs.writeFileSync(path.join(V, 'reading-highlights.json'), JSON.stringify({ [main]: [
-  { id: 'h1', color: 'yellow', text: '我们的政治、宗教、新闻、体育、教育和商业都心甘情愿地成为娱乐的附庸。', created: now - 120000 },
+  { id: 'h1', color: 'yellow', text: '我们的政治、宗教、新闻、体育、教育和商业都心甘情愿地成为娱乐的附庸。', created: now - 120000, comment: '读到这里想到刷短视频的自己。' }, // 带批注（Qiaomu Reader 的“批注”存在 comment 里）
   { id: 'h2', color: 'yellow', text: '有两种方法可以让文化精神枯萎。', cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:5)', created: now - 90000 }, // 第二章
+  { id: 'h3', color: 'blue', text: '媒介即隐喻。', created: now - 60000 }, // 没批注，画给自己看的那种
 ] }, null, 2));
 fs.mkdirSync(path.join(V, '.obsidian/plugins/gongdu'), { recursive: true });
 fs.writeFileSync(path.join(V, '.obsidian/plugins/gongdu/data.json'), JSON.stringify({ base, token, autoCover: true }));

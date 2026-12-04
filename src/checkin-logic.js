@@ -79,15 +79,48 @@ function shortPath(path, max = 36) {
   return p.slice(0, max - tail - 1) + '…' + p.slice(-tail);
 }
 
+const THOUGHT_MAX = 2000; // 网站上一条想法最多这么多字
+
+/** 比较两段文字是不是同一句、同一个想法：和网站一样做 NFC，再合并空白。 */
+const sameKey = t => String(t == null ? '' : t).normalize('NFC').replace(/\s+/g, ' ').trim();
+
+/**
+ * 阅读器里给一句高亮写的批注，怎么放进这句的想法里。
+ * - 没有批注：什么也不做。
+ * - 网站上这句今天还没有想法：先填进想法框（prefill），学生看得到，可以改，清空就不交。
+ * - 网站上这句已经有想法、而且和批注一样：已经在了，不用再交。
+ * - 网站上这句已经有想法、和批注不一样：不动网站上的（可能是学生在网站上改过的），只给一个“换成批注”的入口（offer）。
+ * 返回 { prefill, offer }，都是字符串，没有就是空。
+ */
+function thoughtPlan({ comment = '', siteThought = '' } = {}) {
+  const c = String(comment == null ? '' : comment).replace(/\r\n?/g, '\n').trim().slice(0, THOUGHT_MAX);
+  if (!c) return { prefill: '', offer: '' };
+  if (!sameKey(siteThought)) return { prefill: c, offer: '' };
+  return sameKey(siteThought) === sameKey(c) ? { prefill: '', offer: '' } : { prefill: '', offer: c };
+}
+
 /**
  * 摘句列表：读书时摘的在前，今天的高亮在后，都默认勾上（学生读书时画高亮就等于摘下来了）。
  * 和高亮一样的摘句不重复列（调用前已经用 Clips.notIn 去掉）。
+ * 高亮带着阅读器里的批注时，按 thoughtPlan 给出 thought（先填进想法框的）和 offer。site：网站上今天已有的摘录（[{ text, thought }]）。
  */
-function excerptItems({ clips = [], highlights = [] }) {
+function excerptItems({ clips = [], highlights = [], site = [] }) {
+  const onSite = new Map((site || []).map(e => [sameKey(e && e.text), (e && e.thought) || '']));
   return [
-    ...clips.map(c => ({ kind: 'clip', clip: c, text: c.text, checked: true })),
-    ...highlights.map(h => ({ kind: 'hl', hl: h, text: h.text, checked: true })),
+    ...clips.map(c => ({ kind: 'clip', clip: c, text: c.text, checked: true, thought: '', offer: '' })),
+    ...highlights.map(h => {
+      const plan = thoughtPlan({ comment: h.comment, siteThought: onSite.get(sameKey(h.text)) || '' });
+      return { kind: 'hl', hl: h, text: h.text, checked: true, thought: plan.prefill, offer: plan.offer };
+    }),
   ];
+}
+
+/**
+ * 摘句上面的「全选」「全不选」：两句以上才出现；已经全勾上了「全选」按不了，一句都没勾「全不选」按不了。
+ * total：列出来的句子数，checked：勾上的句子数。
+ */
+function bulkButtons({ total = 0, checked = 0 } = {}) {
+  return { show: total >= 2, all: checked < total, none: checked > 0 };
 }
 
 /**
@@ -156,4 +189,5 @@ function canAutoClose({ left = 0, heldHighlights = false, coverProblem = false }
 module.exports = {
   minutesPlan, normalizeNumber, checkMinutes, checkPercent, sendCount, shortPath,
   excerptItems, minutesHint, placeLabel, foldChecked, ribbonAction, shouldRemind, canAutoClose, REMIND_MIN_SEC,
+  thoughtPlan, bulkButtons, THOUGHT_MAX,
 };

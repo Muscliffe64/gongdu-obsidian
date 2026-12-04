@@ -51,6 +51,9 @@
 .gongdu-thought { font-size: var(--font-ui-small); }
 .gongdu-modal button.gongdu-link, .gongdu-link { background: none; border: none; box-shadow: none; padding: 0; height: auto; font-size: var(--font-ui-smaller); color: var(--text-accent); cursor: pointer; }
 .gongdu-modal button.gongdu-link:hover, .gongdu-link:hover { text-decoration: underline; background: none; box-shadow: none; }
+.gongdu-modal button.gongdu-link:disabled, .gongdu-link:disabled { color: var(--text-faint); cursor: default; text-decoration: none; opacity: 1; }
+/* 摘句标题旁边的「全选」「全不选」 */
+.gongdu-head-tools { display: flex; align-items: baseline; gap: 12px; }
 .gongdu-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 .gongdu-kbd { margin-right: auto; align-self: center; font-size: var(--font-ui-smaller); color: var(--text-faint); }
 /* 读完离开书时的提醒里的按钮 */
