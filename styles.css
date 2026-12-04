@@ -44,11 +44,11 @@
 .gongdu-msg { font-size: var(--font-ui-small); line-height: 1.5; }
 .gongdu-msg:empty { display: none; }
 .gongdu-hidden { display: none !important; }
-.gongdu-excerpts { display: flex; flex-direction: column; gap: 8px; max-height: 36vh; overflow-y: auto; }
+.gongdu-excerpts { display: flex; flex-direction: column; gap: 8px; max-height: 58vh; overflow-y: auto; }
 .gongdu-hl { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary-alt); }
 .gongdu-hl label, .gongdu-check { display: flex; align-items: flex-start; gap: 8px; line-height: 1.6; cursor: pointer; }
 .gongdu-hl input[type="checkbox"], .gongdu-check input { margin-top: 0.35em; flex: none; }
-.gongdu-thought { font-size: var(--font-ui-small); }
+.gongdu-thought { font-size: var(--font-ui-small); line-height: 1.6; min-height: calc(1.6em * 4 + 16px); max-height: 40vh; resize: vertical; flex: none; }
 .gongdu-modal button.gongdu-link, .gongdu-link { background: none; border: none; box-shadow: none; padding: 0; height: auto; font-size: var(--font-ui-smaller); color: var(--text-accent); cursor: pointer; }
 .gongdu-modal button.gongdu-link:hover, .gongdu-link:hover { text-decoration: underline; background: none; box-shadow: none; }
 .gongdu-modal button.gongdu-link:disabled, .gongdu-link:disabled { color: var(--text-faint); cursor: default; text-decoration: none; opacity: 1; }

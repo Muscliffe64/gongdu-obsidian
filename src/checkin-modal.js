@@ -249,8 +249,15 @@ class CheckinModal extends Modal {
       const label = L.placeLabel(place);
       placeText.setText(label);
       const whereBtn = line.createEl('button', { cls: 'gongdu-link', text: label ? '改出处' : '加出处' });
-      const thought = row.createEl('textarea', { cls: 'gongdu-thought', attr: { rows: '2', placeholder: '想法（可以不写）', maxlength: String(L.THOUGHT_MAX), 'aria-label': '想法' } });
+      const thought = row.createEl('textarea', { cls: 'gongdu-thought', attr: { rows: '4', placeholder: '想法（可以不写）', maxlength: String(L.THOUGHT_MAX), 'aria-label': '想法' } });
       thought.value = prefill;
+      // 想法框跟着字长高：最少 4 行，最多到 CSS 的 max-height，再多就在框里滚
+      const fit = () => {
+        if (thought.hasClass('gongdu-hidden')) return;
+        thought.style.height = 'auto';
+        thought.style.height = `${thought.scrollHeight + 2}px`;
+      };
+      thought.addEventListener('input', fit);
       const thoughtBtn = line.createEl('button', { cls: 'gongdu-link', text: '写想法' });
       const offerBtn = offer ? line.createEl('button', { cls: 'gongdu-link', text: '换成阅读器里的批注', attr: { title: '网站上这句已经有想法了，这次不会动它。点这里把想法换成你在阅读器里写的批注。' } }) : null;
       let dropBtn = null;
@@ -264,11 +271,14 @@ class CheckinModal extends Modal {
         thoughtBtn.toggleClass('gongdu-hidden', open.thought);
         thought.toggleClass('gongdu-hidden', !on || !open.thought);
         if (offerBtn) offerBtn.toggleClass('gongdu-hidden', !open.offer);
+        fit();
       };
       whereBtn.addEventListener('click', () => { open.where = true; render(); });
       thoughtBtn.addEventListener('click', () => { open.thought = true; render(); thought.focus(); });
       if (offerBtn) offerBtn.addEventListener('click', () => { thought.value = offer; open.thought = true; open.offer = false; render(); thought.focus(); });
       render();
+      // 刚打开窗口时还没排版，量不出高度，下一帧再量一次
+      requestAnimationFrame(fit);
       return { line, thought, where, dropBtn, render };
     };
 
