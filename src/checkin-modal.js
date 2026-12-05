@@ -3,6 +3,8 @@
 // 高亮在阅读器里写了批注的，批注先填在想法里）；摘句上面有「全选」「全不选」；
 // 自己写一句、换封面都收起来，要用再点开。今天打过卡就先收成一行。
 // 窗口开着的时候自动计时停下（写想法、粘贴不算读书时间）。
+// 打卡、取消两个按钮和结果那一行贴在窗口底下，摘句再多也看得见（0.6.1）；
+// 写了一半的字（想法、自己写的一句、取消勾选）关了窗口也留着，下次打开填回去，打卡成功才清掉。
 const { Modal, TFile, Platform, MarkdownRenderer, Component } = require('obsidian');
 const MathText = require('./mathtext');
 const Q = require('./qiaomu');
@@ -11,6 +13,7 @@ const { readQiaomu } = require('./obsidian-io');
 const Clips = require('./clips');
 const Clock = require('./clock');
 const L = require('./checkin-logic');
+const Drafts = require('./drafts');
 
 const NEW = 'new';
 
@@ -77,10 +80,17 @@ class CheckinModal extends Modal {
   }
 
   onClose() {
+    if (this.saveDraft) { this.saveDraft(); this.saveDraft = null; }
     this.plugin.checkinOpen = false;
     this.plugin.lastTick = Date.now(); // 窗口开着的这段不补算
     this.contentEl.empty();
     this.md.unload();
+  }
+
+  /** 打字停一下再存草稿（关窗口时也会存一次）。 */
+  saveDraftSoon() {
+    window.clearTimeout(this.draftTimer);
+    this.draftTimer = window.setTimeout(() => { if (this.saveDraft) this.saveDraft(); }, 800);
   }
 
   /** 读网站的书架和今天的情况、阅读器的记录，选出这次打卡的那本书。 */
@@ -118,6 +128,8 @@ class CheckinModal extends Modal {
     this.committedSeconds = this.file ? Clock.secondsOf(p.data.committed, today, this.file.path) : 0;
     this.clips = Clips.notIn(Clips.forBook(p.data.clips, today, this.file ? this.file.path : ''), this.highlights.map(h => h.text));
     this.percent = this.file ? Q.percentOf(this.qiaomu.progress, this.file.path) : null;
+    this.draftBook = this.file ? this.file.path : '';
+    this.draft = Drafts.get(p.data.drafts || {}, today, this.draftBook);
   }
 
   draw() {
@@ -223,7 +235,13 @@ class CheckinModal extends Modal {
     fillMinutes();
 
     // 2. 摘句：读书时摘的 + 今天的高亮。都没有就不出这一块。
-    const items = L.excerptItems({ clips: this.clips, highlights: this.highlights, site: s.excerpts });
+    const draft = this.draft;
+    const offInDraft = new Set((draft && draft.off) || []);
+    // 上次没交、窗口关掉时留下的：想法（清空了的也算）、取消了的勾
+    const items = L.excerptItems({ clips: this.clips, highlights: this.highlights, site: s.excerpts }).map(it => {
+      const t = Drafts.thoughtFor(draft, it.text, it.thought);
+      return { ...it, prefill: it.thought || '', thought: t.value, defaultChecked: it.checked, checked: it.checked && !offInDraft.has(it.text) };
+    });
     const exSec = form.createDiv({ cls: 'gongdu-section' });
     const exHead = exSec.createDiv({ cls: 'gongdu-section-head' });
     const exTools = exHead.createDiv({ cls: 'gongdu-head-tools' });
@@ -232,7 +250,7 @@ class CheckinModal extends Modal {
     const allBtn = exTools.createEl('button', { cls: 'gongdu-link gongdu-hidden', text: '全选' });
     const noneBtn = exTools.createEl('button', { cls: 'gongdu-link gongdu-hidden', text: '全不选' });
     const countEl = exHead.createSpan({ cls: 'gongdu-count' });
-    const filled = items.filter(it => it.thought).length;
+    const filled = items.filter(it => it.prefill && it.thought === it.prefill).length;
     if (filled) exSec.createDiv({ cls: 'gongdu-note gongdu-filled-note', text: `有 ${filled} 句带着你在阅读器里写的批注，已经填在想法里，会和句子一起交到网站，同学看得到。可以改；不想交批注，把想法清空就行。` });
     const exBox = exSec.createDiv({ cls: 'gongdu-excerpts' });
     if (!items.length) exBox.addClass('gongdu-hidden');
@@ -249,8 +267,15 @@ class CheckinModal extends Modal {
       const label = L.placeLabel(place);
       placeText.setText(label);
       const whereBtn = line.createEl('button', { cls: 'gongdu-link', text: label ? '改出处' : '加出处' });
-      const thought = row.createEl('textarea', { cls: 'gongdu-thought', attr: { rows: '2', placeholder: '想法（可以不写）', maxlength: String(L.THOUGHT_MAX), 'aria-label': '想法' } });
+      const thought = row.createEl('textarea', { cls: 'gongdu-thought', attr: { rows: '4', placeholder: '想法（可以不写）', maxlength: String(L.THOUGHT_MAX), 'aria-label': '想法' } });
       thought.value = prefill;
+      // 想法框跟着字长高：最少 4 行，最多到 CSS 的 max-height，再多就在框里滚
+      const fit = () => {
+        if (thought.hasClass('gongdu-hidden')) return;
+        thought.style.height = 'auto';
+        thought.style.height = `${thought.scrollHeight + 2}px`;
+      };
+      thought.addEventListener('input', fit);
       const thoughtBtn = line.createEl('button', { cls: 'gongdu-link', text: '写想法' });
       const offerBtn = offer ? line.createEl('button', { cls: 'gongdu-link', text: '换成阅读器里的批注', attr: { title: '网站上这句已经有想法了，这次不会动它。点这里把想法换成你在阅读器里写的批注。' } }) : null;
       let dropBtn = null;
@@ -264,12 +289,15 @@ class CheckinModal extends Modal {
         thoughtBtn.toggleClass('gongdu-hidden', open.thought);
         thought.toggleClass('gongdu-hidden', !on || !open.thought);
         if (offerBtn) offerBtn.toggleClass('gongdu-hidden', !open.offer);
+        fit();
       };
       whereBtn.addEventListener('click', () => { open.where = true; render(); });
       thoughtBtn.addEventListener('click', () => { open.thought = true; render(); thought.focus(); });
       if (offerBtn) offerBtn.addEventListener('click', () => { thought.value = offer; open.thought = true; open.offer = false; render(); thought.focus(); });
       render();
-      return { line, thought, where, dropBtn, render };
+      // 刚打开窗口时还没排版，量不出高度，下一帧再量一次
+      requestAnimationFrame(fit);
+      return { line, thought, where, dropBtn, render, thoughtBtn };
     };
 
     const listRow = (text, checked, place, opts) => {
@@ -304,8 +332,10 @@ class CheckinModal extends Modal {
           Clips.dropFrom(clipped, x => x.c === c);
           countNote();
         });
-        clipped.push({ c, box, show, thought, where });
-      } else picked.push({ hl: it.hl, box, show, thought, where });
+        clipped.push({ c, box, show, thought, where, it });
+      } else picked.push({ hl: it.hl, box, show, thought, where, it });
+      thought.addEventListener('input', () => this.saveDraftSoon());
+      box.addEventListener('change', () => this.saveDraftSoon());
     }
     const setAll = on => {
       for (const x of [...clipped, ...picked]) { x.box.checked = on; x.show(); }
@@ -323,16 +353,20 @@ class CheckinModal extends Modal {
     const own = extras(ownBody, this.here);
     const ownWhere = own.where;
     const ownThought = own.thought;
-    const nothingYet = !items.length && !(s.excerpts && s.excerpts.length);
+    // 今天一句都还没有：只提一句，不拦着（网站的规则：不摘也算今天读了）
+    const noneHint = L.excerptHint({ items: items.length, siteExcerpts: (s.excerpts || []).length });
+    if (noneHint) ownSec.insertBefore(ownSec.createDiv({ cls: 'gongdu-note', text: noneHint }), ownBody);
     const openOwn = () => { ownBody.removeClass('gongdu-hidden'); ownText.focus(); };
-    if (nothingYet) {
-      const tip = ownSec.createDiv({ cls: 'gongdu-note', text: this.file ? '今天还没摘句子。读书时选中一句，点左边栏的共读按钮就会摘到这里；也可以在这里写一句。' : '写一句今天读到的书里的话。' });
-      ownSec.insertBefore(tip, ownBody);
+    const ownOpener = opener(ownSec, '+ 自己写一句', openOwn);
+    // 上次写了一半的“自己写一句”填回去，直接开着
+    if (draft && (draft.own || draft.ownThought)) {
+      ownText.value = draft.own || '';
+      if (draft.ownThought) { ownThought.value = draft.ownThought; own.thoughtBtn && own.thoughtBtn.click(); }
       ownBody.removeClass('gongdu-hidden');
-    } else {
-      opener(ownSec, '+ 自己写一句', openOwn);
+      ownOpener.addClass('gongdu-hidden');
     }
-    ownText.addEventListener('input', () => { clearError(null, exErr); countNote(); });
+    ownText.addEventListener('input', () => { clearError(null, exErr); countNote(); this.saveDraftSoon(); });
+    ownThought.addEventListener('input', () => this.saveDraftSoon());
     // 从书里复制来的公式（图片的 alt、MathML）写成 $…$，网站上显示成公式
     ownText.addEventListener('paste', ev => {
       const t = mathFromHtml(ev.clipboardData && ev.clipboardData.getData('text/html'));
@@ -374,9 +408,22 @@ class CheckinModal extends Modal {
     select.addEventListener('change', () => { showTitle(); fillMinutes(); replaceBox.checked = false; drawCover(); });
     drawCover();
 
-    // 5. 按钮。结果和网站返回的错误写在按钮上面；填的不对，错误写在那一块下面
-    const msg = el.createDiv({ cls: 'gongdu-msg', attr: { role: 'status' } });
-    const btns = el.createDiv({ cls: 'modal-button-container' });
+    // 写了一半的字存进插件数据（关窗口时、打字停一下时）
+    let sent = false;
+    this.saveDraft = () => {
+      if (sent) return;
+      const rows = [...clipped, ...picked].map(x => ({ text: x.it.text, thought: x.thought.value, prefill: x.it.prefill, checked: x.box.checked, defaultChecked: x.it.defaultChecked }));
+      const d = Drafts.fromForm({ own: ownText.value, ownThought: ownThought.value, rows });
+      p.data.drafts = p.data.drafts || {};
+      Drafts.put(p.data.drafts, this.clockDay, this.draftBook, d, Date.now());
+      p.saveSoon();
+    };
+
+    // 5. 按钮。结果和网站返回的错误写在按钮上面；填的不对，错误写在那一块下面。
+    // 这两行贴在窗口底下（摘句多、想法框开着也看得见），上面的内容在窗口里滚
+    const foot = el.createDiv({ cls: 'gongdu-foot' });
+    const msg = foot.createDiv({ cls: 'gongdu-msg', attr: { role: 'status' } });
+    const btns = foot.createDiv({ cls: 'modal-button-container' });
     const kbd = Platform.isMobile ? null : btns.createSpan({ cls: 'gongdu-kbd', text: Platform.isMacOS ? '⌘↵ 打卡' : 'Ctrl+Enter 打卡' });
     const submit = btns.createEl('button', { cls: 'mod-cta', text: '打卡' });
     const cancel = btns.createEl('button', { text: '取消' });
@@ -388,8 +435,7 @@ class CheckinModal extends Modal {
     const focusFirst = () => window.setTimeout(() => {
       const target = select.value === NEW && !titleInput.value.trim() ? titleInput
         : !minutes.value.trim() || plan.source === 'qiaomu' ? minutes
-        : !pct.value.trim() ? pct
-        : nothingYet ? ownText : null;
+        : !pct.value.trim() ? pct : null;
       if (target) target.focus();
     }, 50);
     const foldedParts = [form, submit, kbd].filter(Boolean);
@@ -422,11 +468,6 @@ class CheckinModal extends Modal {
       const { send, held } = Clips.planSend(all);
       const excerpts = send.map(x => x.ex);
       const sentClips = send.filter(x => x.kind === 'clip').map(x => x.clip);
-      if (!excerpts.length && !(s.excerpts && s.excerpts.length)) {
-        showError(null, exErr, '今天还没有摘录：勾上一句摘的或高亮，或者自己写一句书里的话。');
-        openOwn();
-        return;
-      }
       const body = { minutes: mc.value, percent: pc.value };
       if (select.value === NEW) {
         body.book_title = titleInput.value.trim();
@@ -441,6 +482,10 @@ class CheckinModal extends Modal {
         const out = await p.api().checkin(body);
         const bookId = out.book_id || body.book_id;
         const lines = [`打好了。连续 ${out.streak} 天，班里今天 ${out.class_done}/${out.class_total} 人读了。`];
+        // 交上去了：写了一半的草稿清掉，关窗口时也不再存
+        sent = true;
+        Drafts.clear(p.data.drafts || {}, this.clockDay, this.draftBook);
+        p.saveSoon();
         if (this.file && bookId) await p.remember(this.file.path, bookId);
         // 只去掉网站真的存下了的摘句；没交上去的、没存下的都留在本机。
         const savedIds = Clips.acceptedIds(sentClips, out.excerpts);

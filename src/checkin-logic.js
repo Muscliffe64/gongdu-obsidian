@@ -186,8 +186,17 @@ function canAutoClose({ left = 0, heldHighlights = false, coverProblem = false }
   return !left && !heldHighlights && !coverProblem;
 }
 
+/**
+ * 今天一句摘句都没有（没摘、没高亮、网站上也没有）时的一行提示。网站的规则：不摘也算今天读了（老师 2026-11-21 定的），
+ * 所以只是提一句，不拦着打卡。有摘句就不提示（空字符串）。
+ */
+const NO_EXCERPT_HINT = '今天还没摘句，也可以直接打卡';
+function excerptHint({ items = 0, siteExcerpts = 0 } = {}) {
+  return items || siteExcerpts ? '' : NO_EXCERPT_HINT;
+}
+
 module.exports = {
   minutesPlan, normalizeNumber, checkMinutes, checkPercent, sendCount, shortPath,
   excerptItems, minutesHint, placeLabel, foldChecked, ribbonAction, shouldRemind, canAutoClose, REMIND_MIN_SEC,
-  thoughtPlan, bulkButtons, THOUGHT_MAX,
+  thoughtPlan, bulkButtons, THOUGHT_MAX, excerptHint, NO_EXCERPT_HINT,
 };

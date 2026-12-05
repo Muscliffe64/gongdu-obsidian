@@ -80,3 +80,10 @@ test('交过的那句还选着：记号按整理过的文字算，再打开窗�
   assert.equal(a, Clips.sentKey('2026-11-26', 'Books/a.epub', Clips.cleanText('称为该神经元的\n加权输入。')));
   assert.notEqual(a, Clips.sentKey('2026-11-27', 'Books/a.epub', '称为该神经元的\n加权输入。'), '第二天可以再摘');
 });
+
+test('今天一句摘句都没有：只提一句“也可以直接打卡”，不拦着（网站的规则：不摘也算今天读了）', () => {
+  assert.equal(L.excerptHint({ items: 0, siteExcerpts: 0 }), '今天还没摘句，也可以直接打卡');
+  assert.equal(L.excerptHint({}), L.NO_EXCERPT_HINT);
+  assert.equal(L.excerptHint({ items: 2, siteExcerpts: 0 }), '', '有摘的或高亮就不提');
+  assert.equal(L.excerptHint({ items: 0, siteExcerpts: 1 }), '', '网站上今天已经有摘句也不提');
+});

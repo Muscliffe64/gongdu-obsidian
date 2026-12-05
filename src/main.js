@@ -19,6 +19,7 @@ const R = require('./reader-dom');
 const { barView } = require('./timer-view');
 const { titlesFromPath } = require('./match');
 const L = require('./checkin-logic');
+const Drafts = require('./drafts');
 
 const DEFAULTS = {
   base: 'https://123.57.56.38:627',
@@ -30,6 +31,7 @@ const DEFAULTS = {
   committed: {}, // 打卡时已经算进去的插件秒数：{ "YYYY-MM-DD": { 书的路径: 秒 } }
   remindedDay: '', // 读完离开书时提醒打卡：今天提醒过没有
   clips: [],   // 读书时摘下、还没打卡交上去的句子
+  drafts: {},  // 打卡窗口里写了一半的字：{ "YYYY-MM-DD|书的路径": { own, ownThought, thoughts, off, at } }
 };
 
 const NOTE_MS = 60 * 1000;
@@ -64,6 +66,7 @@ class GongduPlugin extends Plugin {
     this.data.time = Clock.prune(this.data.time || {});
     this.data.committed = Clock.prune(this.data.committed || {});
     this.data.clips = Clips.pruneDays(Array.isArray(this.data.clips) ? this.data.clips : [], Q.dayOf(Date.now()));
+    this.data.drafts = Drafts.prune(this.data.drafts, Q.dayOf(Date.now()));
     this.finder = createCoverFinder(this.app);
     this.sync = new CoverSync({
       api: { status: () => this.api().status(), uploadCover: (id, b) => this.api().uploadCover(id, b) },

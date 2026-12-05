@@ -44,11 +44,12 @@
 .gongdu-msg { font-size: var(--font-ui-small); line-height: 1.5; }
 .gongdu-msg:empty { display: none; }
 .gongdu-hidden { display: none !important; }
-.gongdu-excerpts { display: flex; flex-direction: column; gap: 8px; max-height: 36vh; overflow-y: auto; }
+/* 摘句列表不自己滚（0.6.1）：整个窗口一起滚，按钮贴在底下，见 .gongdu-foot */
+.gongdu-excerpts { display: flex; flex-direction: column; gap: 8px; }
 .gongdu-hl { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px solid var(--background-modifier-border); border-radius: var(--radius-m); background: var(--background-primary-alt); }
 .gongdu-hl label, .gongdu-check { display: flex; align-items: flex-start; gap: 8px; line-height: 1.6; cursor: pointer; }
 .gongdu-hl input[type="checkbox"], .gongdu-check input { margin-top: 0.35em; flex: none; }
-.gongdu-thought { font-size: var(--font-ui-small); }
+.gongdu-thought { font-size: var(--font-ui-small); line-height: 1.6; min-height: calc(1.6em * 4 + 16px); max-height: 40vh; resize: vertical; flex: none; }
 .gongdu-modal button.gongdu-link, .gongdu-link { background: none; border: none; box-shadow: none; padding: 0; height: auto; font-size: var(--font-ui-smaller); color: var(--text-accent); cursor: pointer; }
 .gongdu-modal button.gongdu-link:hover, .gongdu-link:hover { text-decoration: underline; background: none; box-shadow: none; }
 .gongdu-modal button.gongdu-link:disabled, .gongdu-link:disabled { color: var(--text-faint); cursor: default; text-decoration: none; opacity: 1; }
@@ -96,3 +97,10 @@
 .gongdu-own .gongdu-extras { padding-left: 0; }
 .gongdu-more summary { cursor: pointer; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .gongdu-more[open] summary { margin-bottom: 6px; }
+
+/* 0.6.1 打卡、取消和结果那一行贴在窗口底下：摘句再多、想法框开着，也不用滚到最下面才看得见 */
+.gongdu-foot { position: sticky; bottom: calc(-1 * var(--size-4-4, 16px)); z-index: 1; margin: 0 calc(-1 * var(--size-4-4, 16px)) calc(-1 * var(--size-4-4, 16px)); padding: 10px var(--size-4-4, 16px) var(--size-4-4, 16px); background: var(--modal-background, var(--background-primary)); border-top: 1px solid var(--background-modifier-border); }
+.gongdu-foot .modal-button-container { margin-top: 8px; }
+.gongdu-foot .gongdu-msg:empty + .modal-button-container { margin-top: 0; }
+/* 滚到某一格（Tab、点开“自己写一句”）时，别停在底下那条按钮后面 */
+.gongdu-modal { scroll-padding-bottom: 110px; }
